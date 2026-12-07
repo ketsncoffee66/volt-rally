@@ -57,7 +57,6 @@ th:first-child,td:first-child{text-align:left;word-break:break-all}
       <li>Lowest time wins. Time = race clock + penalties.</li>
       <li>Cone or pothole: +1s</li>
       <li>Barrier or truck crash: +3s</li>
-      <li>Over the speed limit for 1.5s: +2s</li>
       <li>Speed breaker above 60: overturn, +5s</li>
       <li>Fast left-right swerve above 130: overturn, +5s</li>
     </ul>
@@ -206,7 +205,6 @@ function makeCourse(){
   }
   return {obs,zones};
 }
-const limitAt = d => G.course.zones.some(z => d>=z.from && d<z.to) ? 80 : 130;
 
 /* ---------- race ---------- */
 function newCar(i,key,name,cpu,remote){
@@ -236,24 +234,26 @@ function steer(c,dir){
 function penalise(c,sec,text,kind,stun){
   c.pen += sec; c.count[kind]++; c.msg = text+' +'+sec+'s'; c.msgT = 1.4;
   if(stun){ c.stun = stun; c.v = 0; c.flip = kind==='flip'; c.safe = stun+1; }
-  if(!c.cpu){ beep(kind==='speed'?700:90, .25, 'sawtooth'); if(navigator.vibrate) navigator.vibrate(stun?200:60); }
+  if(!c.cpu){ beep(90, .25, 'sawtooth'); if(navigator.vibrate) navigator.vibrate(stun?200:60); }
 }
 function think(c,dt){
-  const level = [{top:105,miss:.22,react:.35},{top:122,miss:.11,react:.22},{top:129,miss:.04,react:.14}][diff];
-  let target = Math.min(level.top, limitAt(c.d+30)-3);
+  const level = [{top:120,miss:.22,react:.35},{top:142,miss:.11,react:.22},{top:156,miss:.04,react:.14}][diff];
+  let target = level.top;
   const ahead = G.course.obs;
   c.think -= dt;
   for(const o of ahead){
     const gap = o.d-c.d;
-    if(gap<0 || gap>45) continue;
+    if(gap<0 || gap>55) continue;
     if(o.skip===undefined) o.skip = Math.random() < level.miss;
     if(o.skip) continue;
     if(o.type==='breaker') target = Math.min(target,55);
-    else if(o.lane===c.lane && c.think<=0){
+    else if(gap<=45 && o.lane===c.lane && c.think<=0){
       const free = [0,1,2].filter(l => !ahead.some(p => p.lane===l && p.d>c.d && p.d-c.d<45));
       if(free.length){
         free.sort((a,b)=>Math.abs(a-c.lane)-Math.abs(b-c.lane));
-        steer(c, Math.sign(free[0]-c.lane)); c.think = level.react;
+        const dir = Math.sign(free[0]-c.lane);
+        // don't swerve back so fast that it rolls over
+        if(!(c.v>130 && c.lastDir===-dir && G.t-c.lastMove<.35)){ steer(c,dir); c.think = level.react; }
       }
     }
   }
@@ -275,10 +275,6 @@ function step(c,dt){
   const before = c.d;
   c.d += c.v/3.6*dt;
   c.x += (c.lane-c.x)*Math.min(1,dt*16);
-  if(c.v > limitAt(c.d)+2){
-    c.over += dt;
-    if(c.over>1.5){ penalise(c,2,'OVERSPEED','speed',0); c.over = 0; }
-  } else c.over = 0;
   G.course.obs.forEach((o,n) => {
     if(c.hit.has(n) || o.d<before-3 || o.d>c.d+1.5) return;
     if(o.type==='breaker'){
@@ -412,12 +408,6 @@ function draw(){
       box('#fff',road+rw,y,4,30); box('#e0364f',road+rw,y+30,4,30);
       box('#ddd',road+lw-2,y,4,28); box('#ddd',road+lw*2-2,y,4,28);
     }
-    for(const z of G.course.zones){
-      for(const [d,label,col] of [[z.from,'SLOW 80','#e0364f'],[z.to,'LIMIT 130','#1f8a4c']]){
-        const y = toY(d);
-        if(y>-30 && y<H+30){ box(col,road,y-11,rw,22); text(label,road+rw/2,y,14); }
-      }
-    }
     G.course.obs.forEach(o => {
       const y = toY(o.d);
       if(y<-80 || y>H+80) return;
@@ -436,9 +426,7 @@ function draw(){
     x.drawImage(faces[c.key],left+6,6,30,30);
     text(c.name.slice(0,half<190?9:12),left+42,14,13,'#ffe14d','left');
     text(CARS[c.key].short,left+42,31,11,'#aaa','left');
-    const lim = limitAt(c.d);
-    text(Math.round(c.v)+' km/h',left+6,48,15,c.v>lim+2?'#ff5a6e':'#fff','left');
-    text('MAX '+lim,left+half-6,48,12,'#fff','right');
+    text(Math.round(c.v)+' km/h',left+6,48,15,'#fff','left');
     text('+'+c.pen+'s',left+half-6,14,14,c.pen?'#ff7b8d':'#fff','right');
     text(Math.max(0,c.time===null?G.t:c.time).toFixed(1),left+half-6,31,12,'#fff','right');
     box('#444',left+6,59,half-12,4); box('#ffe14d',left+6,59,(half-12)*c.d/TRACK,4);
@@ -562,7 +550,7 @@ function showResult(entries,win,saved){
       <div class="avatar"><canvas width="96" height="96" data-face="${c.car}"></canvas>
         <div>${esc(c.name)}<br>${CARS[c.car].name}</div></div>
       <p>${c.total===null?'Did not finish':`Clock ${c.time.toFixed(1)}s + penalty ${c.pen}s = <b>${c.total.toFixed(1)}s</b>`}</p>
-      ${c.count?`<p>Crashes ${c.count.crash} · Bumps ${c.count.bump} · Overspeed ${c.count.speed} · Overturns ${c.count.flip}</p>`:''}
+      ${c.count?`<p>Crashes ${c.count.crash} · Bumps ${c.count.bump} · Overturns ${c.count.flip}</p>`:''}
     </div>`).join('') + (saved?'':'<p>Could not reach the server, so this score was not saved.</p>');
   $('#again').disabled = false; $('#again').textContent = 'REMATCH';
   paintPreviews(); show('result');
