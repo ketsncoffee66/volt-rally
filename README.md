@@ -6,7 +6,7 @@
 3. Put both phones on the same Wi-Fi and open the "Phones" address it prints.
    If a phone cannot connect, allow Node through the computer's firewall.
 
-Keep the terminal open while playing. Scores and driver pictures are saved in data.json.
+Keep the terminal open while playing. Scores are saved in data.json.
 
 ## Play from anywhere, with scores kept (free tiers)
 
@@ -34,7 +34,7 @@ If it says "a file on the server", the two values are missing and scores will be
 - Upstash may archive a free database after 30 or more idle days. It emails warnings first,
   and the data can be restored from its console.
 - Run only one copy of the server: rooms are held in its memory.
-- Anyone with the address can play and change driver pictures, so share it with friends only.
+- Anyone with the address can play, so share it with friends only.
 
 ## Two-player race
 Phone 1: 2 PLAYERS > name > car > CREATE A ROOM.

@@ -5,7 +5,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), os = r
 const PORT = process.env.PORT || 3000;
 const DATA = path.join(process.env.DATA_DIR || __dirname, 'data.json');
 const PAGE = path.join(__dirname, 'public', 'index.html');
-const TRACK = 2000, CARS = ['be6', 'kia'], SHORT = { be6: 'BE6', kia: 'EV6' };
+const TRACK = 2000, CARS = ['be6', 'kia'], SHORT = { be6: 'BE6', kia: 'SELTOS' };
 
 /* ---------- storage: online database if configured, otherwise data.json ---------- */
 const DB_URL = (process.env.UPSTASH_REDIS_REST_URL || '').trim();
@@ -13,7 +13,7 @@ const DB_TOKEN = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
 const KEY = 'voltrally:data';
 if (!DB_URL !== !DB_TOKEN) { console.error('Set BOTH UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.'); process.exit(1); }
 const ONLINE = !!DB_URL;
-let db = { board: {}, history: [], faces: {} };
+let db = { board: {}, history: [] };
 
 async function redis(...command) {
   const r = await fetch(DB_URL, {
@@ -212,13 +212,6 @@ const api = {
     const entry = (n, c, r, cpu) => ({ name: n, car: c, cpu, total: r.time === null ? null : Math.round((num(r.time, 600) + num(r.pen, 10000)) * 10) / 10 });
     record([entry(name, car, b.me, false), entry('CPU', CARS.find(c => c !== car), b.bot, true)]);
     return {};
-  },
-  face(b) {
-    const car = checkCar(b.car);
-    if (typeof b.image !== 'string' || b.image.length > 60000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b.image))
-      throw new Bad('Could not use that picture.');
-    db.faces[car] = b.image; save();
-    return {};
   }
 };
 
@@ -234,7 +227,7 @@ const server = http.createServer((req, res) => {
     return fs.createReadStream(PAGE).pipe(res);
   }
   if (req.method === 'GET' && url.pathname === '/api/data') {
-    return json(res, 200, { board: Object.values(db.board), history: db.history, faces: db.faces, storage: ONLINE ? 'online' : 'file' });
+    return json(res, 200, { board: Object.values(db.board), history: db.history, storage: ONLINE ? 'online' : 'file' });
   }
   if (req.method === 'GET' && url.pathname === '/api/events') {
     let room, p;
